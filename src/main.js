@@ -1,5 +1,5 @@
 // Mirror Image. One mission: the two mirror-image forms of ibuprofen.
-import { EF } from './effort.js';
+import { EF } from './effort.js'; import { FU } from './followup.js';
 import * as THREE from 'three';
 import { EffectComposer } from 'three/examples/jsm/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/examples/jsm/postprocessing/RenderPass.js';
@@ -70,7 +70,7 @@ const ORDER = ['title', 'mirror', 'center', 'rank', 'turn', 'pocket', 'debrief']
 const GLOW = { Acid: 0xff5fa8, Aryl: 0xffb54a, Me: 0x59d98a, H: 0xffffff, center: 0xc3b1ff };
 
 // ---------- camera rig ----------
-const VIEWS = { title: { t: [0, 0, 0], w: 27, h: 13, yaw: 0.18, pitch: 0.1, pf: 0.9 }, mirror: { t: [0, 0, 0], w: 27, h: 14, yaw: 0.12, pitch: 0.08, pf: 0.95 }, solo: { t: [-6.5, -0.6, 0], w: 16, h: 17, yaw: 0, pitch: 0.05 }, pocket: { t: [0, PY + 0.5, 0], w: 30, h: 19, yaw: 0.0, pitch: 0.62 } };
+const VIEWS = { title: { t: [0, 0, 0], w: 32, h: 13, yaw: 0.18, pitch: 0.1, pf: 0.9 }, mirror: { t: [0, 0, 0], w: 32, h: 14, yaw: 0.12, pitch: 0.08, pf: 0.95 }, solo: { t: [-6.5, -0.6, 0], w: 16, h: 17, yaw: 0, pitch: 0.05 }, pocket: { t: [0, PY + 0.5, 0], w: 34, h: 19, yaw: 0.0, pitch: 0.62 } };
 const rig = { t: V(0, 0, 0), d: 40, yaw: 0.2, pitch: 0.1, view: VIEWS.title, uy: 0, up: 0, ox: 0, oy: 0 };
 const tf = () => Math.tan(camera.fov * Math.PI / 360), tmp = V(0, 0, 0), tmp2 = V(0, 0, 0);
 function layout() {
@@ -150,7 +150,7 @@ mk('A', 'tag', 'A'); mk('B', 'tag', 'B');
 const GN = { Acid: 'COOH', Aryl: 'ring', Me: 'CH<sub>3</sub>', H: 'H' };
 for (const g of PRIORITY) mk('g' + g, 'grp', GN[g]);
 mk('sAcid', 'site', 'charged site'); mk('sAryl', 'site', 'greasy channel'); mk('sMe', 'site', 'small notch');
-function place(id, v, on) { const el = labels[id]; v.project(camera); const ok = on && v.z < 1; el.style.opacity = ok ? 1 : 0; if (ok) el.style.transform = `translate(${((v.x + 1) / 2 * W).toFixed(1)}px,${((1 - v.y) / 2 * H).toFixed(1)}px) translate(-50%,-50%)`; }
+function place(id, v, on) { const el = labels[id]; v.project(camera); const ok = on && v.z < 1; el.style.opacity = ok ? 1 : 0; if (ok) el.style.transform = `translate(${((v.x + 1) / 2 * W).toFixed(1)}px,${Math.max(W < 820 ? 0 : 88, (1 - v.y) / 2 * H).toFixed(1)}px) translate(-50%,-50%)`; }
 function updateLabels() {
   const st = S.step, two = st === 'mirror' || st === 'pocket' || st === 'debrief';
   place('A', tmp.copy(A.group.position).add(tmp2.set(0, 5.2, 0)), st !== 'title'); place('B', tmp.copy(B.group.position).add(tmp2.set(0, 5.2, 0)), two);
@@ -173,6 +173,14 @@ const EFL = { 'mirror:predict': 'Mirror test: prediction', 'mirror:try': 'Mirror
 EF.watch(() => EFL[S.step + ':' + S.sub] || null);
 const whyL = (k) => (TEXT.mirror.why.find((o) => o[0] === k) || [, 'none given'])[1];
 const KIND = { ch3: 'a CH<sub>3</sub> carbon', ch2: 'a CH<sub>2</sub> carbon', ring: 'a ring carbon', acid: 'the acid carbon', ch: 'the carbon that holds two methyl groups', o: 'an oxygen', h: 'a hydrogen' };
+function follow() {
+  const q = S.preds, L = S.log, sc = S.score, items = [];
+  if (q.m) items.push({ topic: 'The mirror test', said: `${q.m === 'no' ? 'B cannot be turned to match A' : 'B can be turned to match A'}. ${whyL(q.mw)}`, ok: sc.m });
+  if (sc.center !== undefined && !sc.center) items.push({ topic: 'The chirality center', said: 'You tapped ' + (KIND[L.center[0]] || 'another atom'), ok: false });
+  if (sc.call !== undefined) items.push({ topic: 'R or S', said: `The label you gave was ${sc.call ? 'correct' : 'the other one'}`, ok: sc.call });
+  if (q.p) items.push({ topic: 'The receptor', said: { both: 'Both forms seat', one: 'Only one form seats', none: 'Neither form seats' }[q.p], ok: sc.p, conf: +q.pc });
+  return FU.html({ name: 'Mirror Image', questions: FU.build(items, 'Name one object that fits only your right hand and one that fits both hands. What does the difference tell you about a receptor?'), log: trail(), effort: EF.text() });
+}
 function trail() {
   const p = S.preds, L = S.log, sure = ['guessing', 'fairly sure', 'very sure'][+p.pc || 0];
   return [
@@ -211,7 +219,7 @@ function render() {
   } else if (st === 'debrief') {
     const sc = S.score, items = [['m', 'Predicted the mirror test'], ['center', 'Found the chirality center on the first try'], ['rank', 'Ranked the groups without a miss'], ['call', 'Named the configuration'], ['p', 'Predicted the pocket']];
     const n = items.filter(([k]) => sc[k]).length;
-    h = `<p class="kick">Debrief</p><h2 tabindex="-1">${n} of 5</h2><ul class="obj">${items.map(([k, t]) => `<li class="${sc[k] ? 'ok' : ''}"><span class="mark">${sc[k] ? '✓' : '○'}</span><div>${t}</div></li>`).join('')}</ul><h3>Your reasoning, played back</h3><ul class="try">${trail().map((t) => `<li>${t}</li>`).join('')}</ul>${EF.html()}<h3>What you practiced</h3><ul class="try">${T.objectives.map((o) => `<li>${o}</li>`).join('')}</ul><h3>About ibuprofen</h3>${T.debrief}<p class="src">${T.credit}</p><div class="row">${btn('restart', 'Start over')}${btn('about', 'About this demo', 'ghost')}</div>`;
+    h = `<p class="kick">Debrief</p><h2 tabindex="-1">${n} of 5</h2><ul class="obj">${items.map(([k, t]) => `<li class="${sc[k] ? 'ok' : ''}"><span class="mark">${sc[k] ? '✓' : '○'}</span><div>${t}</div></li>`).join('')}</ul><h3>Your reasoning, played back</h3><ul class="try">${trail().map((t) => `<li>${t}</li>`).join('')}</ul>${follow()}${EF.html()}<h3>What you practiced</h3><ul class="try">${T.objectives.map((o) => `<li>${o}</li>`).join('')}</ul><h3>About ibuprofen</h3>${T.debrief}<p class="src">${T.credit}</p><div class="row">${btn('restart', 'Start over')}${btn('about', 'About this demo', 'ghost')}</div>`;
   }
   panel.innerHTML = h; panel.parentElement.scrollTop = 0; const h2 = panel.querySelector('h2'); if (h2 && S.focusNext) h2.focus({ preventScroll: true }); S.focusNext = true;
 }
